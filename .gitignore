@@ -1,0 +1,41 @@
+# --- Secrets / data: NEVER commit ---
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite
+*.sqlite3
+
+# 광고주 보고서/업로드 데이터(타인 데이터 — 깃에 올리면 안 됨)
+/samples/
+/uploads/
+/data/
+*.csv
+*.xlsx
+*.xls
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Claude Code 로컬 설정(머신별 권한)
+.claude/settings.local.json
+
+# Build / logs
+dist/
+build/
+*.log

@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>검색광고 분석 대시보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    .num { font-variant-numeric: tabular-nums; }
+    table.dt th, table.dt td { padding: .5rem .6rem; }
+    table.dt tbody tr:hover { background: #f8fafc; cursor: pointer; }
+    .clickable { cursor: pointer; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <header class="border-b bg-white">
+    <div class="mx-auto max-w-6xl px-6 py-4 flex items-center justify-between">
+      <h1 class="text-lg font-semibold">검색광고 분석 대시보드</h1>
+      <span class="text-xs text-slate-500">v0.1 · Phase 1 (네이버)</span>
+    </div>
+    <nav class="mx-auto max-w-6xl px-6 flex gap-1">
+      <button data-tab="coupang"
+              class="tab px-4 py-2 text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-900">쿠팡</button>
+      <button data-tab="naver"
+              class="tab px-4 py-2 text-sm border-b-2 border-slate-900 font-medium">네이버</button>
+      <button data-tab="meta"
+              class="tab px-4 py-2 text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-900">메타</button>
+    </nav>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-6 py-6">
+    <section id="panel-coupang" class="panel hidden">
+      <div class="rounded-lg border bg-white p-10 text-center text-slate-500">쿠팡 연동은 Phase 2에서 추가됩니다.</div>
+    </section>
+    <section id="panel-meta" class="panel hidden">
+      <div class="rounded-lg border bg-white p-10 text-center text-slate-500">메타 연동은 Phase 3에서 추가됩니다.</div>
+    </section>
+
+    <section id="panel-naver" class="panel space-y-5">
+      <!-- 상단 고정 컨트롤 -->
+      <div class="rounded-lg border bg-white p-4 space-y-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <label class="text-sm">
+            <div class="text-slate-500 mb-1">광고주</div>
+            <select id="account" class="border rounded px-2 py-1.5 min-w-[12rem]"></select>
+          </label>
+          <label class="text-sm">
+            <div class="text-slate-500 mb-1">마진율</div>
+            <div class="flex items-center gap-1">
+              <input id="margin" type="number" min="1" max="99" step="0.1" placeholder="예: 33"
+                     class="border rounded px-2 py-1.5 w-20" />
+              <span class="text-slate-500">%</span>
+            </div>
+            <div id="breakeven" class="text-xs text-slate-400 mt-0.5">손익분기 ROAS —</div>
+          </label>
+          <label class="text-sm">
+            <div class="text-slate-500 mb-1">시작일</div>
+            <input id="date-from" type="date" class="border rounded px-2 py-1.5" />
+          </label>
+          <label class="text-sm">
+            <div class="text-slate-500 mb-1">종료일</div>
+            <input id="date-to" type="date" class="border rounded px-2 py-1.5" />
+          </label>
+          <div class="text-sm">
+            <div class="text-slate-500 mb-1">매체</div>
+            <div class="inline-flex border rounded overflow-hidden text-sm">
+              <button data-device="" class="dev px-3 py-1.5 bg-slate-900 text-white">통합</button>
+              <button data-device="PC" class="dev px-3 py-1.5 hover:bg-slate-100">PC</button>
+              <button data-device="모바일" class="dev px-3 py-1.5 hover:bg-slate-100">모바일</button>
+            </div>
+          </div>
+          <button id="refresh" class="ml-auto px-4 py-1.5 bg-slate-900 text-white rounded text-sm">조회</button>
+          <button id="upload-btn" type="button" class="px-4 py-1.5 border rounded text-sm hover:bg-slate-100">
+            보고서 업로드
+          </button>
+          <input id="upload" type="file" multiple class="hidden" />
+        </div>
+        <div id="status" class="text-xs text-slate-500"></div>
+      </div>
+
+      <!-- 요약 카드 -->
+      <div id="cards" class="grid grid-cols-7 gap-3"></div>
+
+      <!-- 진단 알림 -->
+      <div class="rounded-lg border bg-white p-4">
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-sm font-medium">진단 알림</div>
+          <div id="signals-badges" class="flex gap-2 text-xs"></div>
+        </div>
+        <ul id="signals-list" class="space-y-2 text-sm"></ul>
+        <div id="signals-caveats" class="mt-3 text-xs text-slate-400 space-y-0.5"></div>
+      </div>
+
+      <!-- 추세 차트 3분할 -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="rounded-lg border bg-white p-3">
+          <div class="text-xs text-slate-500 mb-1">일별 비용 (원)</div>
+          <canvas id="chart-cost" height="120"></canvas>
+        </div>
+        <div class="rounded-lg border bg-white p-3">
+          <div class="text-xs text-slate-500 mb-1">일별 전환매출 (원)</div>
+          <canvas id="chart-revenue" height="120"></canvas>
+        </div>
+        <div class="rounded-lg border bg-white p-3">
+          <div class="text-xs text-slate-500 mb-1">일별 ROAS (%)</div>
+          <canvas id="chart-roas" height="120"></canvas>
+        </div>
+      </div>
+
+      <!-- 드릴다운 -->
+      <div class="rounded-lg border bg-white">
+        <div class="px-4 py-3 border-b flex items-center gap-2 text-sm">
+          <span class="text-slate-500">드릴다운:</span>
+          <nav id="crumbs" class="flex items-center gap-1"></nav>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="dt w-full text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+              <tr id="dt-head"></tr>
+            </thead>
+            <tbody id="dt-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 분석 보고서 다운로드 -->
+      <div class="rounded-lg border bg-white p-4">
+        <div class="flex items-start justify-between gap-3 flex-wrap mb-3">
+          <div class="min-w-0">
+            <div class="text-sm font-medium">분석 보고서 다운로드</div>
+            <div class="text-xs text-slate-500 mt-0.5">
+              현재 화면의 데이터(요약·신호·캠페인·그룹·검색어·매체) + 운영 원리(KB)를 한 마크다운 파일로 묶습니다.
+              ChatGPT / Claude에 그대로 붙여넣으면 추가 분석을 받을 수 있어요.
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-sm shrink-0">
+            <label class="flex items-center gap-1 text-xs text-slate-600">
+              <input id="report-include-kb" type="checkbox" checked />
+              운영 원리(KB) 포함
+            </label>
+            <button id="report-copy" type="button" class="px-3 py-1.5 border rounded hover:bg-slate-100">📋 클립보드 복사</button>
+            <button id="report-download" type="button" class="px-3 py-1.5 bg-slate-900 text-white rounded">⬇ 다운로드 (.md)</button>
+          </div>
+        </div>
+        <details class="text-xs">
+          <summary class="cursor-pointer text-slate-500 hover:text-slate-700 select-none">📄 미리보기 (펼치기)</summary>
+          <pre id="report-preview" class="mt-2 p-3 bg-slate-50 rounded border max-h-80 overflow-y-auto whitespace-pre-wrap" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace;"></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  // --- utils ---
+  const $ = (sel) => document.querySelector(sel);
+  const fmt = {
+    int:    (n) => (n == null ? '–' : Math.round(Number(n)).toLocaleString('ko-KR')),
+    won:    (n) => (n == null ? '–' : Math.round(Number(n)).toLocaleString('ko-KR')),
+    wonInt: (n) => (n == null ? '–' : Math.round(Number(n)).toLocaleString('ko-KR')),  // 단가류(소수 절대 표시 X)
+    pct:    (n) => (n == null ? '–' : Number(n).toFixed(1) + '%'),
+    pct2:   (n) => (n == null ? '–' : Number(n).toFixed(2) + '%'),
+  };
+  async function api(path, params={}) {
+    const url = new URL(path, location.origin);
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== '' && v != null) url.searchParams.set(k, v);
+    });
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${path} ${r.status}: ${await r.text()}`);
+    return r.json();
+  }
+  function setStatus(msg, kind='info') {
+    const el = $('#status');
+    el.textContent = msg || '';
+    el.className = 'text-xs ' + ({info: 'text-slate-500', ok: 'text-green-600', err: 'text-red-600'}[kind] || 'text-slate-500');
+  }
+
+  // --- tabs ---
+  document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
+    const name = btn.dataset.tab;
+    document.querySelectorAll('.tab').forEach(b => {
+      const active = b === btn;
+      b.classList.toggle('border-slate-900', active);
+      b.classList.toggle('font-medium', active);
+      b.classList.toggle('border-transparent', !active);
+      b.classList.toggle('text-slate-500', !active);
+    });
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('hidden', p.id !== `panel-${name}`));
+  }));
+
+  // --- state ---
+  const state = {
+    accountId: null,
+    accounts: [],                     // 전체 광고주 목록 (margin_rate 포함)
+    dateFrom: '',
+    dateTo: '',
+    device: '',                       // '' | 'PC' | '모바일'
+    drillPath: [],                    // [{level:'campaign', name:'XXX'}, ...]
+  };
+  function currentAccount() {
+    return state.accounts.find(a => a.account_id === state.accountId) || null;
+  }
+  function updateMarginUI() {
+    const acc = currentAccount();
+    const m = acc?.margin_rate;
+    $('#margin').value = (m != null) ? (m * 100).toFixed(1).replace(/\.0$/, '') : '';
+    const txt = (m != null && m > 0)
+      ? `손익분기 ROAS ${(100 / m).toFixed(0)}%`
+      : '손익분기 ROAS — (마진 입력 시 자동 계산)';
+    $('#breakeven').textContent = txt;
+  }
+
+  // --- device toggle ---
+  document.querySelectorAll('.dev').forEach(btn => btn.addEventListener('click', () => {
+    state.device = btn.dataset.device;
+    document.querySelectorAll('.dev').forEach(b => {
+      const active = b === btn;
+      b.classList.toggle('bg-slate-900', active);
+      b.classList.toggle('text-white', active);
+    });
+    refreshAll();
+  }));
+
+  // --- charts ---
+  const charts = {};
+  function makeChart(canvasId, label, color) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+    return new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label, data: [], borderColor: color, backgroundColor: color, tension: .3, pointRadius: 2 }] },
+      options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    });
+  }
+  charts.cost    = makeChart('chart-cost', '비용', '#0f172a');
+  charts.revenue = makeChart('chart-revenue', '매출', '#16a34a');
+  charts.roas    = makeChart('chart-roas', 'ROAS(%)', '#2563eb');
+
+  // --- summary cards ---
+  const CARD_DEFS = [
+    { key: 'roas',        label: 'ROAS',     fmt: fmt.pct },
+    { key: 'revenue',     label: '전환매출', fmt: fmt.won, suffix: '원' },
+    { key: 'conversions', label: '전환수',   fmt: fmt.int },
+    { key: 'cost',        label: '비용',     fmt: fmt.won, suffix: '원' },
+    { key: 'clicks',      label: '클릭',     fmt: fmt.int },
+    { key: 'ctr',         label: 'CTR',      fmt: fmt.pct2 },
+    { key: 'cpc',         label: 'CPC',      fmt: fmt.wonInt, suffix: '원' },
+  ];
+  function renderCards(totals) {
+    $('#cards').innerHTML = CARD_DEFS.map(c => `
+      <div class="rounded-lg border bg-white p-3">
+        <div class="text-[11px] text-slate-500">${c.label}</div>
+        <div class="num text-lg font-semibold mt-1">${c.fmt(totals?.[c.key])}<span class="text-xs text-slate-400 font-normal">${c.suffix || ''}</span></div>
+      </div>`).join('');
+  }
+
+  // --- breadcrumbs (드릴다운 경로) ---
+  function renderCrumbs() {
+    const items = [{label: '캠페인', idx: 0}, ...state.drillPath.map((s, i) => ({label: s.name, idx: i+1}))];
+    $('#crumbs').innerHTML = items.map((it, i) => `
+      <a class="clickable text-slate-700 hover:text-slate-900 ${i === items.length-1 ? 'font-semibold text-slate-900' : 'underline'}"
+         data-idx="${it.idx}">${it.label}</a>
+      ${i < items.length-1 ? '<span class="text-slate-300 mx-1">›</span>' : ''}
+    `).join('');
+    $('#crumbs').querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+      state.drillPath = state.drillPath.slice(0, +a.dataset.idx);
+      refreshBreakdown();
+    }));
+  }
+
+  // --- breakdown table ---
+  const DT_COLS = [
+    { k: 'name',        label: '이름',     fmt: (v) => v },
+    { k: 'impressions', label: '노출',     fmt: fmt.int,  align: 'right' },
+    { k: 'clicks',      label: '클릭',     fmt: fmt.int,  align: 'right' },
+    { k: 'ctr',         label: 'CTR',      fmt: fmt.pct2, align: 'right' },
+    { k: 'cpc',         label: 'CPC',      fmt: fmt.wonInt,  align: 'right' },
+    { k: 'cost',        label: '비용',     fmt: fmt.won,  align: 'right' },
+    { k: 'conversions', label: '전환',     fmt: fmt.int,  align: 'right' },
+    { k: 'revenue',     label: '매출',     fmt: fmt.won,  align: 'right' },
+    { k: 'roas',        label: 'ROAS',     fmt: fmt.pct,  align: 'right' },
+  ];
+  function currentLevel() {
+    return ['campaign', 'adgroup', 'query'][state.drillPath.length];
+  }
+  function renderTable(rows, drillable) {
+    $('#dt-head').innerHTML = DT_COLS.map(c =>
+      `<th class="text-${c.align || 'left'} font-medium text-xs uppercase tracking-wide">${c.label}</th>`).join('');
+    if (!rows.length) {
+      $('#dt-body').innerHTML = `<tr><td colspan="${DT_COLS.length}" class="text-center text-slate-400 py-8">데이터 없음</td></tr>`;
+      return;
+    }
+    $('#dt-body').innerHTML = rows.map(row => `
+      <tr ${drillable ? `data-name="${encodeURIComponent(row.name)}"` : ''}>
+        ${DT_COLS.map(c => `<td class="text-${c.align || 'left'} num">${c.fmt(row[c.k])}</td>`).join('')}
+      </tr>`).join('');
+    if (drillable) {
+      $('#dt-body').querySelectorAll('tr').forEach(tr => tr.addEventListener('click', () => {
+        const name = decodeURIComponent(tr.dataset.name);
+        const level = currentLevel();
+        state.drillPath.push({ level, name });
+        refreshBreakdown();
+      }));
+    }
+  }
+
+  // --- data loaders ---
+  async function loadAccounts() {
+    const { accounts } = await api('/api/naver/accounts');
+    state.accounts = accounts;
+    const sel = $('#account');
+    sel.innerHTML = accounts.map(a =>
+      `<option value="${a.account_id}">${a.account_id}${a.name ? ' · ' + a.name : ''} (${fmt.int(a.row_count)}행, ${a.date_min || '-'}~${a.date_max || '-'})</option>`
+    ).join('') || '<option value="">광고주 없음 — 보고서를 업로드하세요</option>';
+    if (accounts.length) {
+      if (!accounts.find(a => a.account_id === state.accountId)) state.accountId = accounts[0].account_id;
+      sel.value = state.accountId;
+      const acc = currentAccount();
+      if (acc.date_min) {
+        $('#date-from').value = acc.date_min;
+        $('#date-to').value   = acc.date_max;
+        state.dateFrom = acc.date_min;
+        state.dateTo   = acc.date_max;
+      }
+      updateMarginUI();
+    } else {
+      state.accountId = null;
+      updateMarginUI();
+    }
+  }
+
+  async function saveMargin() {
+    if (!state.accountId) return;
+    const v = $('#margin').value.trim();
+    let payload;
+    if (v === '') {
+      payload = { margin_rate: null };
+    } else {
+      const pct = Number(v);
+      if (!(pct > 0 && pct < 100)) { setStatus('마진율은 0보다 크고 100보다 작아야 합니다', 'err'); return; }
+      payload = { margin_rate: pct / 100 };
+    }
+    try {
+      const r = await fetch(`/api/naver/accounts/${encodeURIComponent(state.accountId)}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.error || '저장 실패');
+      // 로컬 state 갱신 + UI
+      const acc = currentAccount();
+      if (acc) acc.margin_rate = j.account.margin_rate;
+      updateMarginUI();
+      setStatus('마진율 저장됨', 'ok');
+    } catch (e) {
+      setStatus('마진율 저장 실패: ' + e.message, 'err');
+    }
+  }
+  async function refreshSummaryAndTrend() {
+    if (!state.accountId) { renderCards({}); return; }
+    const params = { account_id: state.accountId, date_from: state.dateFrom, date_to: state.dateTo, device: state.device };
+    const [s, t] = await Promise.all([api('/api/naver/summary', params), api('/api/naver/trend', params)]);
+    renderCards(s.totals);
+    const labels = t.days.map(d => (d.date || '').slice(0, 10));
+    charts.cost.data.labels    = labels; charts.cost.data.datasets[0].data    = t.days.map(d => d.cost);    charts.cost.update();
+    charts.revenue.data.labels = labels; charts.revenue.data.datasets[0].data = t.days.map(d => d.revenue); charts.revenue.update();
+    charts.roas.data.labels    = labels; charts.roas.data.datasets[0].data    = t.days.map(d => d.roas);    charts.roas.update();
+  }
+  async function refreshBreakdown() {
+    renderCrumbs();
+    if (!state.accountId) { renderTable([], false); return; }
+    const level = currentLevel();
+    if (!level) {
+      // 최하 레벨(query)까지 내려간 상태에서 더 내려가지 않도록 — 보여주기는 query 그대로
+      renderTable([], false); return;
+    }
+    const params = {
+      account_id: state.accountId, level,
+      date_from: state.dateFrom, date_to: state.dateTo, device: state.device,
+    };
+    if (state.drillPath[0]) params.campaign = state.drillPath[0].name;
+    if (state.drillPath[1]) params.adgroup  = state.drillPath[1].name;
+    const r = await api('/api/naver/breakdown', params);
+    renderTable(r.rows, level !== 'query');
+  }
+  // --- signals ---
+  const SEVERITY_STYLE = {
+    high: { cls: 'bg-red-100 text-red-800 border-red-300',       label: '🔴 긴급' },
+    mid:  { cls: 'bg-amber-100 text-amber-800 border-amber-300', label: '🟡 점검' },
+    low:  { cls: 'bg-slate-100 text-slate-700 border-slate-300', label: '⚪ 참고' },
+  };
+  const SIGNAL_TYPE_LABEL = {
+    leak: '비용 누수',
+    opportunity: '증액 기회',
+    underperf_device: '매체 저효율',
+    high_cpc_low_cvr: '고CPC·저전환',
+  };
+  const LEVEL_LABEL = {
+    campaign: '캠페인',
+    adgroup:  '광고그룹',
+    query:    '검색어',
+    device:   '매체',
+  };
+  // evidence 필드 → 한글 라벨 + 단위 포맷터.
+  const EVIDENCE_FMT = {
+    cost:           (v) => `비용 ${fmt.won(v)}원`,
+    revenue:        (v) => `매출 ${fmt.won(v)}원`,
+    conversions:    (v) => `전환 ${fmt.int(v)}회`,
+    clicks:         (v) => `클릭 ${fmt.int(v)}회`,
+    impressions:    (v) => `노출 ${fmt.int(v)}회`,
+    roas:           (v) => `ROAS ${fmt.pct(v)}`,
+    target_roas:    (v) => `목표 ROAS ${fmt.pct(v)}`,
+    cpc:            (v) => `CPC ${fmt.wonInt(v)}원`,
+    cvr:            (v) => `전환율 ${fmt.pct2(v)}`,
+    ctr:            (v) => `CTR ${fmt.pct2(v)}`,
+    cpc_threshold:  (v) => `CPC 임계 ${fmt.wonInt(v)}원`,
+    cvr_threshold:  (v) => `전환율 임계 ${fmt.pct2(v)}`,
+    overall_roas:   (v) => `전체 ROAS ${fmt.pct(v)}`,
+    threshold:      (v) => `ROAS 임계 ${fmt.pct(v)}`,
+    cost_share:     (v) => `비용 비중 ${(Number(v) * 100).toFixed(1)}%`,
+  };
+  function formatEvidence(ev) {
+    return Object.entries(ev || {}).map(([k, v]) => {
+      const f = EVIDENCE_FMT[k];
+      return f ? f(v) : `${k}=${v}`;
+    }).join(' · ');
+  }
+  function renderSignals(data) {
+    $('#signals-badges').innerHTML = ['high', 'mid', 'low'].map(k => {
+      const st = SEVERITY_STYLE[k];
+      return `<span class="px-2 py-0.5 rounded border ${st.cls}">${st.label} ${data.counts[k] || 0}</span>`;
+    }).join('');
+    if (!data.signals.length) {
+      $('#signals-list').innerHTML = `<li class="text-slate-400 py-3 text-center">현재 임계치로 잡힌 신호가 없습니다.</li>`;
+    } else {
+      $('#signals-list').innerHTML = data.signals.map(s => {
+        const st = SEVERITY_STYLE[s.severity] || SEVERITY_STYLE.low;
+        const tag = `${LEVEL_LABEL[s.level] || s.level} · ${SIGNAL_TYPE_LABEL[s.signal_type] || s.signal_type}`;
+        return `
+          <li class="border rounded p-2.5 flex items-start gap-2">
+            <span class="px-2 py-0.5 rounded border text-xs ${st.cls} shrink-0 whitespace-nowrap">${tag}</span>
+            <div class="flex-1 min-w-0">
+              <div class="font-medium">${s.entity_name}</div>
+              <div class="text-slate-600">${s.title}</div>
+              <div class="text-xs text-slate-500 mt-1 num">${formatEvidence(s.evidence)}</div>
+            </div>
+          </li>`;
+      }).join('');
+    }
+    $('#signals-caveats').innerHTML = (data.data_caveats || []).map(c => `<div>· ${c}</div>`).join('');
+  }
+  async function refreshSignals() {
+    if (!state.accountId) { renderSignals({ counts: {}, signals: [], data_caveats: [] }); return; }
+    const params = { account_id: state.accountId, date_from: state.dateFrom, date_to: state.dateTo, device: state.device };
+    const data = await api('/api/naver/signals', params);
+    renderSignals(data);
+  }
+
+  async function refreshAll() {
+    try {
+      setStatus('조회 중...');
+      state.drillPath = [];
+      await Promise.all([refreshSummaryAndTrend(), refreshSignals(), refreshBreakdown()]);
+      setStatus('업데이트 완료', 'ok');
+    } catch (e) {
+      console.error(e); setStatus('조회 실패: ' + e.message, 'err');
+    }
+  }
+
+  // --- controls ---
+  $('#account').addEventListener('change', async (e) => {
+    state.accountId = e.target.value;
+    updateMarginUI();
+    await refreshAll();
+  });
+  // margin: 입력 중에는 손익분기만 즉시 갱신, 저장은 blur 또는 Enter에서
+  $('#margin').addEventListener('input', () => {
+    const v = Number($('#margin').value);
+    $('#breakeven').textContent = (v > 0 && v < 100)
+      ? `손익분기 ROAS ${(100 / (v / 100)).toFixed(0)}% (저장하려면 Enter/포커스 이동)`
+      : '손익분기 ROAS — (마진 입력 시 자동 계산)';
+  });
+  $('#margin').addEventListener('blur', saveMargin);
+  $('#margin').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#margin').blur(); } });
+  $('#date-from').addEventListener('change', (e) => state.dateFrom = e.target.value);
+  $('#date-to').addEventListener('change',   (e) => state.dateTo   = e.target.value);
+  $('#refresh').addEventListener('click',    () => refreshAll());
+
+  // --- upload ---
+  $('#upload-btn').addEventListener('click', () => {
+    console.log('[upload] 버튼 클릭 → 파일 다이얼로그 트리거');
+    $('#upload').click();
+  });
+  $('#upload').addEventListener('change', async (e) => {
+    const files = [...e.target.files];
+    console.log('[upload] 선택된 파일:', files.map(f => f.name));
+    if (!files.length) { setStatus('파일이 선택되지 않았습니다', 'err'); return; }
+    setStatus(`업로드 중... (${files.length}개)`);
+    const results = [];
+    for (const f of files) {
+      const fd = new FormData();
+      fd.append('file', f);
+      try {
+        const r = await fetch('/api/naver/upload', { method: 'POST', body: fd });
+        const j = await r.json();
+        console.log('[upload] 응답:', f.name, j);
+        results.push(j);
+      } catch (err) {
+        console.error('[upload] 실패:', f.name, err);
+        results.push({ ok: false, error: err.message, filename: f.name });
+      }
+    }
+    e.target.value = '';
+    const ok = results.filter(r => r.ok).length;
+    const fail = results.length - ok;
+    setStatus(
+      `업로드 완료: 성공 ${ok}건${fail ? `, 실패 ${fail}건 (콘솔 확인)` : ''}` +
+      results.filter(r => r.ok).map(r => ` · ${r.report_type}/${r.account_id}: +${r.inserted}`).join(''),
+      fail ? 'err' : 'ok'
+    );
+    if (fail) console.warn('upload results:', results);
+    await loadAccounts();
+    await refreshAll();
+  });
+
+  // --- 보고서 다운로드 ---
+  function reportUrl(forDownload = false) {
+    const url = new URL('/api/naver/report', location.origin);
+    const params = {
+      account_id: state.accountId,
+      date_from:  state.dateFrom,
+      date_to:    state.dateTo,
+      device:     state.device || '',
+      include_kb: $('#report-include-kb').checked ? 'true' : 'false',
+    };
+    if (forDownload) params.download = 'true';
+    Object.entries(params).forEach(([k, v]) => { if (v !== '' && v != null) url.searchParams.set(k, v); });
+    return url;
+  }
+  $('#report-download').addEventListener('click', () => {
+    if (!state.accountId) { setStatus('광고주를 먼저 선택하세요', 'err'); return; }
+    window.location.href = reportUrl(true);
+    setStatus('보고서 다운로드 시작', 'ok');
+  });
+  $('#report-copy').addEventListener('click', async () => {
+    if (!state.accountId) { setStatus('광고주를 먼저 선택하세요', 'err'); return; }
+    try {
+      const r = await fetch(reportUrl());
+      if (!r.ok) throw new Error(await r.text());
+      const md = await r.text();
+      await navigator.clipboard.writeText(md);
+      setStatus(`보고서를 클립보드에 복사함 (${md.length.toLocaleString()}자) — ChatGPT/Claude에 붙여넣으세요`, 'ok');
+    } catch (e) {
+      setStatus('복사 실패: ' + e.message, 'err');
+    }
+  });
+  // 미리보기: details가 처음 열릴 때 fetch (이후 옵션 바뀌면 다시 fetch)
+  const previewEl = $('#report-preview');
+  const reportDetails = previewEl.closest('details');
+  async function loadPreview() {
+    if (!reportDetails.open) return;
+    if (!state.accountId) { previewEl.textContent = '광고주를 먼저 선택하세요.'; return; }
+    previewEl.textContent = '로딩 중...';
+    try {
+      const r = await fetch(reportUrl());
+      previewEl.textContent = await r.text();
+    } catch (e) {
+      previewEl.textContent = '로드 실패: ' + e.message;
+    }
+  }
+  reportDetails.addEventListener('toggle', loadPreview);
+  $('#report-include-kb').addEventListener('change', loadPreview);
+
+  // --- init ---
+  (async function init() {
+    try {
+      await loadAccounts();
+      await refreshAll();
+    } catch (e) {
+      console.error(e); setStatus('초기 로드 실패: ' + e.message, 'err');
+    }
+  })();
+  </script>
+</body>
+</html>
